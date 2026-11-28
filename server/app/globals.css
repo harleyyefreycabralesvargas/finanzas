@@ -1,0 +1,64 @@
+@font-face {
+  font-family: "Public Sans";
+  src: url("/fonts/PublicSans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+html,
+body {
+  background: #0F1511;
+  color: #e2e8f0;
+  -webkit-text-size-adjust: 100%;
+  font-family: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium
+      bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10 active:bg-white/15
+      disabled:opacity-50 disabled:pointer-events-none transition-colors;
+  }
+  .btn-primary {
+    @apply bg-emerald-500 border-emerald-400/50 text-white hover:bg-emerald-400 active:bg-emerald-600;
+  }
+  .btn-danger {
+    @apply bg-rose-500/10 border-rose-400/30 text-rose-300 hover:bg-rose-500/20;
+  }
+  .card {
+    @apply rounded-xl bg-slate-900 border border-slate-700/60;
+  }
+  .input {
+    @apply w-full rounded-xl bg-slate-950/60 border border-white/10 px-3 py-2 text-base sm:text-sm text-slate-100
+      placeholder:text-slate-500 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition;
+  }
+  .label {
+    @apply block text-sm font-medium text-slate-300 mb-1.5;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium border;
+  }
+}
+
+select.input option {
+  background: #161f28;
+  color: #e2e8f0;
+}
+input[type="color"].input {
+  padding: 2px;
+  height: 38px;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}

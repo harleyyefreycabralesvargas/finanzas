@@ -1,0 +1,171 @@
+openapi: 3.0.3
+info:
+  title: MisFinanzas API (app móvil)
+  version: 1.0.0
+  description: >
+    API que usa la app Android de MisFinanzas: iniciar sesión y sincronizar categorías, conceptos y movimientos.
+    Derivada del código de `server/app/api/v1` (2026-11-10). El texto de referencia es `CONTRATO-API.md`;
+    si cambias la API, actualiza los dos y mantén compatibilidad con los APK ya instalados.
+    Los errores tienen siempre la forma `{ "error": CODIGO, "message": texto }`.
+servers:
+  - url: https://tu-servidor-finanzas.vercel.app
+    description: Producción
+security: []
+paths:
+  /api/v1/login:
+    post:
+      operationId: iniciarSesion
+      summary: Cambia la contraseña por un token de dispositivo
+      description: >
+        Registra el dispositivo y devuelve un token (`fin_...`) que se usa como `Bearer` en las demás llamadas.
+        Tras 10 intentos fallidos en 15 minutos desde la misma IP responde 429 con `Retry-After`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, maxLength: 500 }
+                deviceName: { type: string, maxLength: 100, description: Nombre visible del dispositivo }
+      responses:
+        "200":
+          description: Sesión creada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string, example: fin_AbC123 }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429":
+          description: Demasiados intentos fallidos
+          headers:
+            Retry-After: { description: Segundos que debe esperar, schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/sync:
+    post:
+      operationId: sincronizar
+      summary: Envía cambios locales y recibe lo que cambió en el servidor
+      description: >
+        La app manda sus cambios y el último `rev` que conoce (`since`); el servidor aplica los cambios y responde con
+        todo lo que tiene un `rev` mayor. Si `more` es true hay más movimientos: repetir con `since` = `rev` recibido.
+        Cuerpo máximo 2 MB; hasta 500 categorías, 1000 conceptos y 500 movimientos por llamada.
+      security:
+        - dispositivo: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                since: { type: integer, minimum: 0, default: 0 }
+                categories:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: "#/components/schemas/Categoria" }
+                concepts:
+                  type: array
+                  maxItems: 1000
+                  items: { $ref: "#/components/schemas/Concepto" }
+                transactions:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: "#/components/schemas/Movimiento" }
+      responses:
+        "200":
+          description: Cambios del servidor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rev, more, categories, concepts, transactions]
+                properties:
+                  rev: { type: integer, description: Último rev entregado }
+                  more: { type: boolean }
+                  categories:
+                    type: array
+                    items: { $ref: "#/components/schemas/Categoria" }
+                  concepts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Concepto" }
+                  transactions:
+                    type: array
+                    items: { $ref: "#/components/schemas/Movimiento" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    dispositivo:
+      type: http
+      scheme: bearer
+      description: Token `fin_...` devuelto por /api/v1/login
+  responses:
+    Error:
+      description: Error con código y mensaje
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          example: INVALID_INPUT
+          description: UNAUTHORIZED, BAD_CREDENTIALS, INVALID_INPUT, PAYLOAD_TOO_LARGE, TOO_MANY_ATTEMPTS, NOT_CONFIGURED o SERVER_ERROR
+        message: { type: string }
+    TipoMovimiento:
+      type: string
+      enum: [EXPENSE, INCOME, TRANSFER]
+    Categoria:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        icon: { type: string, maxLength: 16, default: "📦" }
+        color: { type: string, pattern: "^#[0-9a-fA-F]{6}$", default: "#94A3B8" }
+        kind: { $ref: "#/components/schemas/TipoMovimiento" }
+        budget: { type: integer, minimum: 0, nullable: true, default: null }
+        sort: { type: integer, default: 0 }
+        archived: { type: boolean, default: false }
+        deleted: { type: boolean, default: false }
+        updatedAt: { type: integer, minimum: 0, description: Milisegundos desde 1970 }
+    Concepto:
+      type: object
+      required: [id, categoryId, name]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        categoryId: { type: string }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        sort: { type: integer, default: 0 }
+        deleted: { type: boolean, default: false }
+        updatedAt: { type: integer, minimum: 0 }
+    Movimiento:
+      type: object
+      required: [id, amount, type, bank, status, source, occurredAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        amount: { type: integer, minimum: 0, maximum: 10000000000000, description: Pesos enteros }
+        type: { $ref: "#/components/schemas/TipoMovimiento" }
+        bank: { type: string, minLength: 1, maxLength: 32, example: NEQUI }
+        categoryId: { type: string, nullable: true }
+        conceptId: { type: string, nullable: true }
+        merchant: { type: string, maxLength: 120, nullable: true }
+        note: { type: string, maxLength: 500, nullable: true }
+        occurredAt: { type: integer, minimum: 0, description: Milisegundos desde 1970 }
+        status: { type: string, enum: [PENDING, CONFIRMED, SKIPPED] }
+        source: { type: string, enum: [NOTIFICATION, SMS, MANUAL, WEB] }
+        raw: { type: string, maxLength: 2000, nullable: true }
+        deleted: { type: boolean, default: false }
+        updatedAt: { type: integer, minimum: 0 }
